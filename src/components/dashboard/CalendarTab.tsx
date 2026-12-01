@@ -10,7 +10,6 @@ import {
   Flame,
   Image as ImageIcon,
   Loader2,
-  Plus,
 } from 'lucide-react';
 import { AttendanceLog, CalendarEntry, ChecklistItem, PRESET_OJT_TASKS, UserProfile } from '@/types/ojt';
 import {
@@ -25,7 +24,7 @@ import {
   formatTimeDisplay,
 } from '@/lib/ojt-calculations';
 import { fetchCalendarEntries } from '@/lib/calendar-service';
-import DayActivityModal from '@/components/dashboard/DayActivityModal';
+import { playSound } from '@/lib/sound-effects';
 import ImageModal from '@/components/ImageModal';
 
 export interface CalendarTabProps {
@@ -147,10 +146,10 @@ const CalendarDayTile = React.memo(function CalendarDayTile({
                   date,
                   title: entry.title || `Activity for ${date}`,
                   description:
-                    entry.description ||
                     log?.ai_summary ||
                     log?.custom_tasks ||
                     (log?.tasks_selected?.length ? log.tasks_selected.join(', ') : '') ||
+                    entry.description ||
                     '',
                 });
               }}
@@ -168,7 +167,6 @@ const CalendarDayTile = React.memo(function CalendarDayTile({
             ) : (
               <span />
             )}
-            <Plus className="w-3 h-3 text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity ml-auto" />
           </div>
         )}
       </div>
@@ -180,7 +178,6 @@ const CalendarTab = React.memo(function CalendarTab({
   profile,
   logs,
   calendarEntries,
-  onCalendarUpdated,
   onSaveLog,
 }: CalendarTabProps) {
   const today = useMemo(() => new Date(), []);
@@ -189,7 +186,6 @@ const CalendarTab = React.memo(function CalendarTab({
 
   const [entries, setEntries] = useState<CalendarEntry[]>(calendarEntries || []);
   const [loading, setLoading] = useState<boolean>(!calendarEntries);
-  const [modalDate, setModalDate] = useState<string | null>(null);
   const [selectedInspectorDate, setSelectedInspectorDate] = useState<string>(getTodayDateString());
   const [previewImage, setPreviewImage] = useState<{
     imageUrl: string;
@@ -254,6 +250,7 @@ const CalendarTab = React.memo(function CalendarTab({
 
   // Navigation handlers
   const handlePrevMonth = () => {
+    playSound('click');
     if (currentMonthIndex === 0) {
       setCurrentMonthIndex(11);
       setCurrentYear((y) => y - 1);
@@ -263,6 +260,7 @@ const CalendarTab = React.memo(function CalendarTab({
   };
 
   const handleNextMonth = () => {
+    playSound('click');
     if (currentMonthIndex === 11) {
       setCurrentMonthIndex(0);
       setCurrentYear((y) => y + 1);
@@ -272,9 +270,11 @@ const CalendarTab = React.memo(function CalendarTab({
   };
 
   const handleJumpToToday = () => {
+    playSound('click');
     const now = new Date();
     setCurrentYear(now.getFullYear());
     setCurrentMonthIndex(now.getMonth());
+    setSelectedInspectorDate(getTodayDateString());
   };
 
   // Month statistics
@@ -301,22 +301,6 @@ const CalendarTab = React.memo(function CalendarTab({
 
     return { photosCount, hoursCount };
   }, [entries, logs, currentMonthPrefix]);
-
-  const activeModalEntry = modalDate ? entriesByDate.get(modalDate) || null : null;
-  const activeModalLog = modalDate ? logsByDate.get(modalDate) || null : null;
-
-  const handleEntryUpdated = (updated: CalendarEntry | null) => {
-    if (!modalDate) return;
-    if (updated) {
-      setEntries((prev) => {
-        const filtered = prev.filter((e) => e.date !== updated.date);
-        return [updated, ...filtered];
-      });
-    } else {
-      setEntries((prev) => prev.filter((e) => e.date !== modalDate));
-    }
-    onCalendarUpdated?.();
-  };
 
   const todayStr = getTodayDateString();
   const inspectorEntry = entriesByDate.get(selectedInspectorDate) || null;
@@ -351,8 +335,8 @@ const CalendarTab = React.memo(function CalendarTab({
   }, [dynamicChecklist, inspectedTasksSelected]);
 
   const handleTileSelect = useCallback((date: string) => {
+    playSound('click');
     setSelectedInspectorDate(date);
-    setModalDate(date);
   }, []);
 
   const handleTileHover = useCallback((date: string) => {
@@ -361,6 +345,7 @@ const CalendarTab = React.memo(function CalendarTab({
 
   const handlePreviewPhoto = useCallback(
     (preview: { imageUrl: string; date: string; title: string; description: string }) => {
+      playSound('click');
       setPreviewImage(preview);
     },
     []
@@ -368,6 +353,7 @@ const CalendarTab = React.memo(function CalendarTab({
 
   const handleToggleInspectorTask = async (taskLabel: string) => {
     if (!onSaveLog) return;
+    playSound('click');
     const current = inspectorLog?.tasks_selected || [];
     const updatedTasks = current.includes(taskLabel)
       ? current.filter((t) => t !== taskLabel)
@@ -493,10 +479,135 @@ const CalendarTab = React.memo(function CalendarTab({
               </div>
 
               <div className="text-[11px] text-slate-500">
-                Click any tile to add or view daily activity photo
+                Click any date to inspect attendance log and attached photo
               </div>
             </div>
           </section>
+
+          {/* Mobile / Tablet Read-Only Day Activity Inspector */}
+          <div className="lg:hidden bg-white border-2 border-slate-200/80 rounded-3xl p-4 sm:p-5 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
+                  Day Activity Inspector
+                </span>
+                <h3 className="font-clash-semibold text-lg font-bold text-slate-900 mt-0.5">
+                  {formatReportDate(selectedInspectorDate)}
+                </h3>
+              </div>
+              {inspectorLog && (
+                <span className="px-2.5 py-1 rounded-full bg-orange-50 text-[#C44900] border border-[#C44900]/30 font-mono text-xs font-bold">
+                  {formatHoursWhole(inspectorLog.hours_worked)}
+                </span>
+              )}
+            </div>
+
+            {inspectorEntry?.image_url ? (
+              <div className="space-y-2">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    handlePreviewPhoto({
+                      imageUrl: inspectorEntry.image_url,
+                      date: selectedInspectorDate,
+                      title: inspectorEntry.title || `Activity for ${selectedInspectorDate}`,
+                      description:
+                        inspectorLog?.ai_summary ||
+                        inspectorLog?.custom_tasks ||
+                        (inspectorLog?.tasks_selected?.length
+                          ? inspectorLog.tasks_selected.join(', ')
+                          : '') ||
+                        inspectorEntry.description ||
+                        '',
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handlePreviewPhoto({
+                        imageUrl: inspectorEntry.image_url,
+                        date: selectedInspectorDate,
+                        title: inspectorEntry.title || `Activity for ${selectedInspectorDate}`,
+                        description:
+                          inspectorLog?.ai_summary ||
+                          inspectorLog?.custom_tasks ||
+                          (inspectorLog?.tasks_selected?.length
+                            ? inspectorLog.tasks_selected.join(', ')
+                            : '') ||
+                          inspectorEntry.description ||
+                          '',
+                      });
+                    }
+                  }}
+                  className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 cursor-pointer group shadow-xs"
+                >
+                  <img
+                    src={inspectorEntry.image_url}
+                    alt="Day activity"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/70 text-white font-mono text-[11px] font-bold">
+                    Tap to Zoom Photo
+                  </div>
+                </div>
+                {inspectorEntry.title && (
+                  <p className="font-sans text-xs font-bold text-slate-800">
+                    {inspectorEntry.title}
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            {inspectorLog ? (
+              <div className="space-y-3 text-xs font-mono text-slate-600 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400 text-[11px]">Shift Timing:</span>
+                  <span className="font-bold text-slate-900">
+                    {formatTimeDisplay(inspectorLog.time_in)} → {formatTimeDisplay(inspectorLog.time_out)}
+                  </span>
+                </div>
+
+                {inspectedTasksSelected.length > 0 && (
+                  <div className="space-y-1.5 pt-2.5 border-t border-slate-200/70">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
+                      Completed Tasks ({inspectedTasksSelected.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {inspectedTasksSelected.map((taskLabel) => (
+                        <span
+                          key={taskLabel}
+                          className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 font-sans text-[11px] font-semibold"
+                        >
+                          {taskLabel}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(inspectorLog.ai_summary || inspectorLog.custom_tasks || inspectorEntry?.description) && (
+                  <p className="text-xs text-slate-700 leading-relaxed pt-2 border-t border-slate-200/60 font-sans whitespace-pre-line">
+                    {inspectorLog.ai_summary ||
+                      inspectorLog.custom_tasks ||
+                      inspectorEntry?.description}
+                  </p>
+                )}
+              </div>
+            ) : inspectorEntry?.description ? (
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                <p className="text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line">
+                  {inspectorEntry.description}
+                </p>
+              </div>
+            ) : !inspectorEntry?.image_url ? (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-center space-y-1">
+                <p className="font-mono text-xs text-slate-500">
+                  No activity or log recorded for this date.
+                </p>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Right (4 cols): Desktop Activity Details Sidebar */}
@@ -522,17 +633,17 @@ const CalendarTab = React.memo(function CalendarTab({
               <div className="space-y-2">
                 <div
                   onClick={() =>
-                    setPreviewImage({
+                    handlePreviewPhoto({
                       imageUrl: inspectorEntry.image_url,
                       date: selectedInspectorDate,
                       title: inspectorEntry.title || `Activity for ${selectedInspectorDate}`,
                       description:
-                        inspectorEntry.description ||
                         inspectorLog?.ai_summary ||
                         inspectorLog?.custom_tasks ||
                         (inspectorLog?.tasks_selected?.length
                           ? inspectorLog.tasks_selected.join(', ')
                           : '') ||
+                        inspectorEntry.description ||
                         '',
                     })
                   }
@@ -620,25 +731,25 @@ const CalendarTab = React.memo(function CalendarTab({
                 </div>
 
                 {/* AI Summary / Custom Notes */}
-                {(inspectorLog.ai_summary || inspectorLog.custom_tasks) && (
+                {(inspectorLog.ai_summary || inspectorLog.custom_tasks || inspectorEntry?.description) && (
                   <p className="text-[11px] text-slate-600 leading-relaxed pt-2 border-t border-slate-200/60 font-sans">
-                    {inspectorLog.ai_summary || inspectorLog.custom_tasks}
+                    {inspectorLog.ai_summary ||
+                      inspectorLog.custom_tasks ||
+                      inspectorEntry?.description}
                   </p>
                 )}
               </div>
+            ) : inspectorEntry?.description ? (
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                <p className="text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line">
+                  {inspectorEntry.description}
+                </p>
+              </div>
             ) : !inspectorEntry?.image_url ? (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-center space-y-1">
-                <p className="font-mono text-xs text-slate-500">No activity or log logged for this date.</p>
+                <p className="font-mono text-xs text-slate-500">No activity or log recorded for this date.</p>
               </div>
             ) : null}
-
-            <button
-              type="button"
-              onClick={() => setModalDate(selectedInspectorDate)}
-              className="w-full h-11 rounded-2xl bg-[#C44900] hover:bg-[#9E3B00] text-white font-mono text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              {inspectorEntry || inspectorLog ? 'Edit Day Activity' : 'Add Day Activity'}
-            </button>
           </div>
 
           {/* Month Overview Snapshot */}
@@ -663,20 +774,6 @@ const CalendarTab = React.memo(function CalendarTab({
           </div>
         </div>
       </div>
-
-      {/* Day Activity Modal */}
-      {modalDate && (
-        <DayActivityModal
-          isOpen={Boolean(modalDate)}
-          date={modalDate}
-          userId={profile.id}
-          internshipId={profile.active_internship_id}
-          initialEntry={activeModalEntry}
-          dayLog={activeModalLog}
-          onClose={() => setModalDate(null)}
-          onEntryUpdated={handleEntryUpdated}
-        />
-      )}
 
       {/* Unified Image Modal */}
       {previewImage && (

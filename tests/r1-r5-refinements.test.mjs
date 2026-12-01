@@ -228,40 +228,64 @@ test('R2-T6: Deleting active internship switches active selection to another ava
 });
 
 // ============================================================================
-// R3: White Theme for Calendar and Logs Modals
+// R3: White Theme & Responsive Layout for ImageModal, CalendarTab, and LogsTab Modals
 // ============================================================================
 
-test('R3-T1: DayActivityModal renders clean white theme surfaces', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
-  const content = fs.readFileSync(filePath, 'utf-8');
+test('R3-T1: ImageModal and LogsTab modal render clean white theme surfaces (and DayActivityModal is removed)', () => {
+  const removedPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  assert.equal(fs.existsSync(removedPath), false, 'DayActivityModal.tsx must be deleted');
 
-  // Verify modal card is white with light border
+  const imageModalPath = path.join(projectRoot, 'src', 'components', 'ImageModal.tsx');
+  const imageContent = fs.readFileSync(imageModalPath, 'utf-8');
   assert.match(
-    content,
+    imageContent,
     /className="[^"]*bg-white[^"]*text-slate-900[^"]*rounded-3xl[^"]*border-2 border-slate-200[^"]*"/,
-    'DayActivityModal card must use bg-white text-slate-900 border-2 border-slate-200'
+    'ImageModal card must use bg-white text-slate-900 border-2 border-slate-200'
+  );
+  assert.match(
+    imageContent,
+    /bg-slate-50\s+border\s+border-slate-200/,
+    'ImageModal stage/notes must use clean light surface styling'
   );
 
-  // Verify inputs use light styling
+  const logsPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
+  const logsContent = fs.readFileSync(logsPath, 'utf-8');
   assert.match(
-    content,
-    /bg-slate-50\/50\s+border-2\s+border-slate-200/,
-    'Inputs must use clean light surface styling'
+    logsContent,
+    /className="[^"]*max-w-2xl\s+sm:max-w-3xl[^"]*bg-white[^"]*rounded-3xl[^"]*border-2\s+border-slate-200[^"]*"/,
+    'LogsTab modal card must use widened max-w-2xl sm:max-w-3xl white theme surface'
+  );
+  assert.match(
+    logsContent,
+    /bg-slate-50\/50\s+focus:bg-white\s+focus:border-\[#C44900\]/,
+    'LogsTab inputs must use clean light surface styling'
   );
 });
 
-test('R3-T2: DayActivityModal preserves critical test regex structural classes', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
-  const content = fs.readFileSync(filePath, 'utf-8');
+test('R3-T2: LogsTab Day Photo preview and CalendarTab read-only inspector preserve critical structural classes', () => {
+  const logsPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
+  const logsContent = fs.readFileSync(logsPath, 'utf-8');
 
-  // Exact regexes from tests/r1-r5-ui.test.mjs
-  assert.match(content, /aspect-\[16\/10\]/);
-  assert.match(content, /mx-auto/);
-  assert.match(content, /w-full\s+max-w-sm/);
-  assert.match(content, /max-h-48\s+sm:max-h-60/);
-  assert.match(content, /flex\s+items-center\s+justify-center/);
-  assert.match(content, /border-2\s+border-dashed[\s\S]*?flex\s+flex-col\s+items-center\s+justify-center/);
-  assert.match(content, /w-full h-full object-cover/);
+  assert.match(logsContent, /aspect-\[16\/10\]/);
+  assert.match(logsContent, /mx-auto/);
+  assert.match(logsContent, /w-full\s+max-w-sm/);
+  assert.match(logsContent, /max-h-48\s+sm:max-h-60/);
+  assert.match(logsContent, /flex\s+items-center\s+justify-center/);
+  assert.match(logsContent, /border-2\s+border-dashed[\s\S]*?flex\s+flex-col\s+items-center\s+justify-center/);
+  assert.match(logsContent, /w-full h-full object-cover/);
+  assert.match(logsContent, /rows=\{6\}/);
+  assert.match(logsContent, /min-h-\[140px\]/);
+
+  const calPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'CalendarTab.tsx');
+  const calContent = fs.readFileSync(calPath, 'utf-8');
+
+  assert.ok(calContent.includes('Day Activity Inspector'), 'CalendarTab must render Day Activity Inspector');
+  assert.ok(calContent.includes('hidden lg:block'), 'CalendarTab must include desktop inspector');
+  assert.ok(calContent.includes('lg:hidden'), 'CalendarTab must include mobile/tablet inspector');
+  assert.ok(!/Add\s+Day\s+Activity/.test(calContent), 'CalendarTab must not show day-activity add CTA');
+  assert.ok(!/Edit\s+Day\s+Activity/.test(calContent), 'CalendarTab must not show day-activity edit CTA');
+  assert.ok(!calContent.includes('DayActivityModal'), 'CalendarTab must not reference DayActivityModal');
+  assert.ok(!calContent.includes('modalDate'), 'CalendarTab must not keep modalDate state');
 });
 
 test('R3-T3: LogsTab Add/Edit modal displays matching eyebrow badge with Clock icon', () => {

@@ -16,7 +16,7 @@ import {
 import ShapeGrid from '@/components/ShapeGrid';
 import BrandMark from '@/components/BrandMark';
 import LandingNavActions from '@/components/LandingNavActions';
-import { APP_VERSION } from '@/config/version';
+import { APK_DOWNLOAD_URL, APP_VERSION } from '@/config/version';
 
 const reportCards = [
   {
@@ -45,6 +45,17 @@ export default function LandingPage() {
   useEffect(() => {
     try {
       setHasDownloaded(localStorage.getItem('ojt_apk_downloaded') === 'true');
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autodownload') === '1') {
+        localStorage.setItem('ojt_apk_downloaded', 'true');
+        setHasDownloaded(true);
+        const link = document.createElement('a');
+        link.href = APK_DOWNLOAD_URL;
+        link.setAttribute('download', 'ojt-sys.apk');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
     } catch {
       // Ignore in restricted environments
     }

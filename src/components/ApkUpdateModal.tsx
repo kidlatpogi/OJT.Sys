@@ -1,17 +1,18 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { Download, Smartphone, X } from 'lucide-react';
 import {
   APP_VERSION,
+  APK_DOWNLOAD_URL,
   APK_UPDATE_STORAGE_KEY,
-  LANDING_PAGE_APK_SECTION,
   compareSemver,
 } from '@/config/version';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 
 interface ApkUpdateModalProps {
   forceShow?: boolean;
@@ -79,19 +80,45 @@ export default function ApkUpdateModal({ forceShow = false }: ApkUpdateModalProp
     checkVersion();
   }, [forceShow]);
 
-  const handleDismiss = () => {
+  const handleDismiss = useCallback(() => {
     try {
       sessionStorage.setItem(APK_UPDATE_STORAGE_KEY, 'true');
     } catch {
       // Ignore sessionStorage errors
     }
     setIsOpen(false);
-  };
+  }, []);
+
+  const isVisible = mounted && isOpen && (pathname === '/dashboard' || forceShow);
+  const modalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
+
+  useModalCloseShortcut(
+    `apk-update-modal-${modalId}`,
+    isVisible,
+    130,
+    handleDismiss
+  );
 
   const handleUpdateClick = () => {
+    try {
+      localStorage.setItem('ojt_apk_downloaded', 'true');
+    } catch {
+      // Ignore storage errors
+    }
     handleDismiss();
-    // Redirect to landing page APK download section
-    window.location.href = LANDING_PAGE_APK_SECTION;
+    // Auto-download the APK directly, with landing page autodownload fallback
+    try {
+      const link = document.createElement('a');
+      link.href = APK_DOWNLOAD_URL;
+      link.setAttribute('download', 'ojt-sys.apk');
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch {
+      window.location.href = APK_DOWNLOAD_URL;
+    }
   };
 
   // Route isolation: Never display outside of authenticated /dashboard
@@ -166,9 +193,10 @@ export default function ApkUpdateModal({ forceShow = false }: ApkUpdateModalProp
           <button
             type="button"
             onClick={handleDismiss}
-            className="w-full h-9 rounded-xl text-slate-500 hover:text-slate-800 font-mono text-xs transition-colors cursor-pointer"
+            title={shortcutsEnabled ? `Dismiss (${closeLabel})` : undefined}
+            className="w-full h-9 rounded-xl text-slate-500 hover:text-slate-800 font-mono text-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
           >
-            Remind Me Later
+            <span>Remind Me Later</span>
           </button>
         </div>
       </div>

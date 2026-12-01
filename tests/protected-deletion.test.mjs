@@ -280,28 +280,34 @@ test('R8: LogsTab integrates ProtectedDeleteModal replacing generic ConfirmModal
   assert.ok(content.includes('onConfirm={handleConfirmedDelete}'), 'LogsTab must pass onConfirm handler');
 });
 
-// 9. DayActivityModal photo deletion verification
-test('R8: DayActivityModal uses ConfirmModal for photo deletion confirmation', () => {
-  const filePath = path.join(process.cwd(), 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
-  const content = fs.readFileSync(filePath, 'utf-8');
+// 9. LogsTab photo removal & CalendarTab read-only verification (DayActivityModal retired)
+test('R8: LogsTab handles photo removal safely with ConfirmModal and CalendarTab is read-only (DayActivityModal removed)', () => {
+  const removedPath = path.join(process.cwd(), 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  assert.equal(fs.existsSync(removedPath), false, 'DayActivityModal.tsx must be removed');
 
-  // Must import ConfirmModal
+  const logsPath = path.join(process.cwd(), 'src', 'components', 'dashboard', 'LogsTab.tsx');
+  const logsContent = fs.readFileSync(logsPath, 'utf-8');
+
   assert.ok(
-    content.includes("import ConfirmModal from '@/components/ConfirmModal'"),
-    'DayActivityModal must import ConfirmModal'
+    logsContent.includes("import ConfirmModal from '@/components/ConfirmModal'"),
+    'LogsTab must import ConfirmModal'
+  );
+  assert.ok(
+    !logsContent.includes("confirm('Are you sure") && !logsContent.includes('window.confirm'),
+    'LogsTab must NOT use browser-native confirm dialog'
+  );
+  assert.ok(
+    logsContent.includes('deleteCalendarEntry'),
+    'LogsTab must invoke deleteCalendarEntry for photo removal'
+  );
+  assert.ok(
+    logsContent.includes('photoRemoved'),
+    'LogsTab must track explicit photo removal state'
   );
 
-  // Must NOT rely on window.confirm
-  assert.ok(
-    !content.includes("confirm('Are you sure"),
-    'DayActivityModal must NOT use browser-native confirm dialog'
-  );
-
-  // Must have showDeleteConfirm state
-  assert.ok(
-    content.includes('showDeleteConfirm'),
-    'DayActivityModal must maintain showDeleteConfirm state'
-  );
+  const calPath = path.join(process.cwd(), 'src', 'components', 'dashboard', 'CalendarTab.tsx');
+  const calContent = fs.readFileSync(calPath, 'utf-8');
+  assert.ok(!calContent.includes('DayActivityModal'), 'CalendarTab must not reference DayActivityModal');
 });
 
 // ============================================================================

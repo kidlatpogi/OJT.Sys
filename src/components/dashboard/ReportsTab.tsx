@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
@@ -15,6 +15,7 @@ import {
 import { AttendanceLog, UserProfile } from '@/types/ojt';
 import ConfirmModal from '@/components/ConfirmModal';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 import {
   buildMonthlyRollups,
   computeAttendanceTotals,
@@ -142,12 +143,22 @@ export default function ReportsTab({ profile, logs }: ReportsTabProps) {
     }
   };
 
-  const closePreview = () => {
+  const closePreview = useCallback(() => {
     if (previewPdfUrl) {
       URL.revokeObjectURL(previewPdfUrl);
       setPreviewPdfUrl(null);
     }
-  };
+  }, [previewPdfUrl]);
+
+  const previewModalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
+  useModalCloseShortcut(
+    `reports-pdf-preview-${previewModalId}`,
+    Boolean(previewPdfUrl),
+    100,
+    closePreview,
+    pendingDownload !== null
+  );
 
   const handleExport = async (format: 'pdf' | 'docx') => {
     setExportingFormat(format);
@@ -619,7 +630,8 @@ export default function ReportsTab({ profile, logs }: ReportsTabProps) {
                     type="button"
                     aria-label="Close preview"
                     onClick={closePreview}
-                    className="h-9 w-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
+                    title={shortcutsEnabled ? `Close preview (${closeLabel})` : 'Close preview'}
+                    className="h-9 w-9 rounded-xl bg-slate-100 hover:bg-slate-200 inline-flex items-center justify-center text-slate-700 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>

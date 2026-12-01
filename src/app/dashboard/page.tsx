@@ -9,10 +9,13 @@ import {
   ClipboardCheck,
   Clock,
   FileText,
+  HelpCircle,
   ListChecks,
   LogOut,
   RefreshCw,
   UserCog,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import ShapeGrid from '@/components/ShapeGrid';
@@ -45,7 +48,34 @@ const InternshipSetupModal = dynamic(
 );
 import { AttendanceLog, CalendarEntry, ChecklistItem, Internship, UserProfile } from '@/types/ojt';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
-import { deleteCalendarEntry, fetchCalendarEntries } from '@/lib/calendar-service';
+import {
+  deleteCalendarEntry,
+  fetchCalendarEntries,
+  syncCalendarEntryWithLog,
+} from '@/lib/calendar-service';
+import {
+  isSoundMuted,
+  playSound,
+  setSoundMuted,
+  SOUND_MUTED_EVENT,
+  SOUND_MUTED_STORAGE_KEY,
+} from '@/lib/sound-effects';
+import {
+  ALT_CHECKLIST_SHORTCUT_EVENT,
+  formatShortcutLabel,
+  getAltDigitIndex,
+  getShortcutConfig,
+  handleCloseModalKeydown,
+  hasOpenModal,
+  isMobileShortcutBlocked,
+  isShortcutRecordingActive,
+  isShortcutsEnabled,
+  isTypingElement,
+  matchesShortcut,
+  PUNCH_SHORTCUT_EVENT,
+  registerShortcutHost,
+  useShortcutPreferences,
+} from '@/lib/keyboard-shortcuts';
 import {
   DEFAULT_DEMO_PROFILE,
   getDemoSession,
@@ -100,6 +130,108 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<'supabase' | 'demo'>('demo');
   const [navLayout, setNavLayout] = useState<'top' | 'rail'>('top');
+  const [soundMuted, setSoundMutedState] = useState(false);
+  const [showShortcutsGuide, setShowShortcutsGuide] = useState(false);
+  const { enabled: shortcutsEnabled, config: shortcutConfig, closeLabel } = useShortcutPreferences();
+  const cycleShortcutLabel = formatShortcutLabel(shortcutConfig.cycleNav);
+  const punchShortcutLabel = formatShortcutLabel(shortcutConfig.punchToggle);
+  const activeTabRef = useRef<TabKey>(activeTab);
+  activeTabRef.current = activeTab;
+  const calendarEntriesRef = useRef<CalendarEntry[]>([]);
+  calendarEntriesRef.current = calendarEntries;
+
+  useEffect(() => {
+    setSoundMutedState(isSoundMuted());
+    const syncSound = () => setSoundMutedState(isSoundMuted());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === SOUND_MUTED_STORAGE_KEY) {
+        syncSound();
+      }
+    };
+    window.addEventListener(SOUND_MUTED_EVENT, syncSound);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(SOUND_MUTED_EVENT, syncSound);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    const unregisterHost = registerShortcutHost();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isMobileShortcutBlocked()) {
+        return;
+      }
+
+      if (handleCloseModalKeydown(e)) {
+        playSound('click');
+        return;
+      }
+
+      if (
+        !isShortcutsEnabled() ||
+        isShortcutRecordingActive() ||
+        isTypingElement(e.target)
+      ) {
+        return;
+      }
+
+      const config = getShortcutConfig();
+
+      // Allow Time-In/Time-Out shortcut both to open ConfirmModal AND confirm when already open
+      if (matchesShortcut(e, config.punchToggle)) {
+        e.preventDefault();
+        if (activeTabRef.current !== 'clock' && !hasOpenModal()) {
+          playSound('click');
+          setActiveTab('clock');
+          setTimeout(() => {
+            window.dispatchEvent(new Event(PUNCH_SHORTCUT_EVENT));
+          }, 0);
+        } else {
+          window.dispatchEvent(new Event(PUNCH_SHORTCUT_EVENT));
+        }
+        return;
+      }
+
+      if (hasOpenModal()) {
+        return;
+      }
+
+      if (matchesShortcut(e, config.cycleNav)) {
+        e.preventDefault();
+        playSound('nav');
+        setActiveTab((prev) => {
+          const idx = NAV_ITEMS.findIndex((item) => item.key === prev);
+          return NAV_ITEMS[(idx + 1) % NAV_ITEMS.length].key;
+        });
+        return;
+      }
+
+      const digitIdx = getAltDigitIndex(e);
+      if (digitIdx !== null && activeTabRef.current === 'clock') {
+        e.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent(ALT_CHECKLIST_SHORTCUT_EVENT, { detail: { index: digitIdx } })
+        );
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      unregisterHost();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const handleToggleSoundMuted = useCallback(() => {
+    const nextMuted = !soundMuted;
+    setSoundMuted(nextMuted);
+    setSoundMutedState(nextMuted);
+    if (!nextMuted) {
+      playSound('click');
+    }
+  }, [soundMuted]);
 
   useEffect(() => {
     const updateLayout = () => {
@@ -681,7 +813,22 @@ export default function DashboardPage() {
         saveDemoLogs(updated);
         return updated;
       });
-      refreshCalendarEntries();
+
+      try {
+        const syncedEntries = await syncCalendarEntryWithLog({
+          userId: profile.id,
+          date: payload.date,
+          originalDate: payload.originalDate,
+          description: payload.ai_summary || payload.custom_tasks || '',
+          internshipId: validInternshipUuid,
+          mode,
+          currentEntries: calendarEntriesRef.current,
+        });
+        setCalendarEntries(syncedEntries);
+      } catch (syncCalErr) {
+        console.warn('Failed to sync calendar entry with saved log:', syncCalErr);
+        refreshCalendarEntries();
+      }
 
       if (mode === 'supabase') {
         // 3. Queue item for cloud sync
@@ -898,9 +1045,23 @@ export default function DashboardPage() {
       {navLayout === 'rail' && (
         <aside className="no-print hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-64 bg-white/95 backdrop-blur-md border-r border-slate-200/90 h-screen p-4 justify-between z-30 select-none shadow-xs">
           <div className="flex-1 min-h-0 flex flex-col space-y-4">
-            {/* Brand Logo (Single BrandMark, no duplicate text) */}
-            <div className="px-1 py-1 shrink-0">
-              <BrandMark href="/dashboard" onClick={() => setActiveTab('clock')} />
+            {/* Brand Wordmark Only (OJT.SYS) */}
+            <div className="px-1 py-1 shrink-0 flex items-center justify-between gap-2">
+              <BrandMark href="/dashboard" showIcon={false} onClick={() => setActiveTab('clock')} />
+              {shortcutsEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click');
+                    setShowShortcutsGuide((prev) => !prev);
+                  }}
+                  aria-label="Keyboard Shortcuts Cheat Sheet"
+                  title="Keyboard Shortcuts"
+                  className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:border-[#C44900] hover:text-[#C44900] text-slate-400 inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             {/* Navigation items (scrollable if viewport height is small) */}
@@ -911,7 +1072,10 @@ export default function DashboardPage() {
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => setActiveTab(item.key)}
+                    onClick={() => {
+                      playSound('nav');
+                      setActiveTab(item.key);
+                    }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-mono text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#C44900] text-white shadow-xs'
@@ -924,6 +1088,38 @@ export default function DashboardPage() {
                   </button>
                 );
               })}
+
+              {/* Sound Toggle Switch directly below Profile */}
+              <div className="pt-2 mt-2 border-t border-slate-100">
+                <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+                  <span className="inline-flex items-center gap-2.5 font-mono text-xs font-bold text-slate-700">
+                    {soundMuted ? (
+                      <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-[#C44900] shrink-0" />
+                    )}
+                    <span>Sound</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!soundMuted}
+                    aria-label={soundMuted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+                    onClick={handleToggleSoundMuted}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#C44900] focus:ring-offset-1 ${
+                      !soundMuted ? 'bg-[#C44900]' : 'bg-slate-300'
+                    }`}
+                    title={soundMuted ? 'Sound muted (click to unmute)' : 'Sound on (click to mute)'}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                        !soundMuted ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
             </nav>
           </div>
 
@@ -976,7 +1172,10 @@ export default function DashboardPage() {
               {/* Dedicated Railway Sign Out Button */}
               <button
                 type="button"
-                onClick={() => setShowSignOutConfirm(true)}
+                onClick={() => {
+                  playSound('click');
+                  setShowSignOutConfirm(true);
+                }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-mono text-xs font-bold text-slate-600 hover:text-red-600 hover:bg-red-50 border border-slate-200/80 hover:border-red-200 transition-colors cursor-pointer"
                 title="Sign Out"
               >
@@ -995,7 +1194,7 @@ export default function DashboardPage() {
           <header className="no-print hidden sm:block sticky top-0 z-30 bg-[#f8f8f8]/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 safe-top">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <BrandMark href="/dashboard" onClick={() => setActiveTab('clock')} />
+                <BrandMark href="/dashboard" showIcon={false} onClick={() => setActiveTab('clock')} />
                 {internships.length > 0 && (
                   <div className="hidden sm:flex items-center border-l border-slate-200 pl-3">
                     <InternshipSelector
@@ -1031,7 +1230,10 @@ export default function DashboardPage() {
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => setActiveTab(item.key)}
+                      onClick={() => {
+                        playSound('nav');
+                        setActiveTab(item.key);
+                      }}
                       className={`px-3.5 py-1.5 rounded-xl font-mono text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         activeTab === item.key
                           ? 'bg-[#C44900] text-white'
@@ -1042,6 +1244,20 @@ export default function DashboardPage() {
                     </button>
                   ))}
                 </nav>
+                {shortcutsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('click');
+                      setShowShortcutsGuide((prev) => !prev);
+                    }}
+                    aria-label="Keyboard Shortcuts Cheat Sheet"
+                    title="Keyboard Shortcuts"
+                    className="hidden lg:inline-flex w-8 h-8 rounded-xl border border-slate-200 bg-white hover:border-[#C44900] hover:text-[#C44900] text-slate-500 items-center justify-center cursor-pointer transition-colors shadow-xs"
+                  >
+                    <HelpCircle className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </header>
@@ -1178,6 +1394,14 @@ export default function DashboardPage() {
                 calendarEntries={activeCalendarEntries}
                 onSaveLog={handleSaveLog}
                 onDeleteLog={handleDeleteLog}
+                onCalendarUpdated={(updated) => {
+                  if (updated) {
+                    setCalendarEntries(updated);
+                  } else {
+                    refreshCalendarEntries();
+                  }
+                }}
+                mode={mode}
               />
             )}
             {activeTab === 'reports' && (
@@ -1276,6 +1500,63 @@ export default function DashboardPage() {
       />
       </div>
 
+      {/* Desktop Keyboard Shortcuts Cheat-Sheet Popover */}
+      {showShortcutsGuide && shortcutsEnabled && (
+        <div
+          role="dialog"
+          aria-label="Keyboard Shortcuts"
+          onClick={() => setShowShortcutsGuide(false)}
+          className="hidden lg:flex fixed inset-0 z-[95] items-end justify-end p-6 bg-black/15"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-80 bg-white border-2 border-slate-200 rounded-3xl p-5 shadow-2xl space-y-3 animate-in fade-in-0 zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <span className="font-clash-semibold text-sm font-bold text-slate-900">
+                Keyboard Shortcuts
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowShortcutsGuide(false)}
+                className="text-xs font-mono text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-2 text-xs font-mono">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600">Time-In / Out &amp; Confirm</span>
+                <kbd className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-bold text-slate-800">
+                  {punchShortcutLabel}
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600">Toggle Tasks 1–8</span>
+                <kbd className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-bold text-slate-800">
+                  Alt+1–8
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600">Cycle Navigation</span>
+                <kbd className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-bold text-slate-800">
+                  {cycleShortcutLabel}
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-600">Close Modal</span>
+                <kbd className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-bold text-slate-800">
+                  {closeLabel}
+                </kbd>
+              </div>
+            </div>
+            <p className="text-[10.5px] font-mono text-slate-400 pt-1 border-t border-slate-100">
+              Customize or disable anytime in Profile → Keyboard Shortcuts.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Sticky Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
@@ -1288,7 +1569,10 @@ export default function DashboardPage() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveTab(item.key)}
+                onClick={() => {
+                  playSound('nav');
+                  setActiveTab(item.key);
+                }}
                 className={`py-1.5 px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                   active ? 'text-[#C44900] bg-[#C44900]/8' : 'text-slate-500'
                 }`}

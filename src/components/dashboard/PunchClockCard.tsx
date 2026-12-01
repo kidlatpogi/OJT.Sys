@@ -32,6 +32,14 @@ import {
   saveCalendarEntry,
   uploadCalendarImage,
 } from '@/lib/calendar-service';
+import { playSound } from '@/lib/sound-effects';
+import {
+  ALT_CHECKLIST_SHORTCUT_EVENT,
+  formatShortcutLabel,
+  isMobileShortcutBlocked,
+  PUNCH_SHORTCUT_EVENT,
+  useShortcutPreferences,
+} from '@/lib/keyboard-shortcuts';
 
 interface PunchClockCardProps {
   profile: UserProfile;
@@ -408,6 +416,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
 
   const toggleTask = (label: string) => {
     if (isChecklistLocked) return;
+    playSound('click');
     setTasksDirty(true);
     const nextTasks = selectedTasks.includes(label)
       ? selectedTasks.filter((item) => item !== label)
@@ -471,6 +480,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
     if (onUpdateChecklist) {
       await onUpdateChecklist(updated);
     }
+    playSound('save');
     showToast(`Added "${trimmed}" to checklist.`, 'success');
   };
 
@@ -525,6 +535,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
     if (onUpdateChecklist) {
       await onUpdateChecklist(updated);
     }
+    playSound('save');
     showToast(`Updated task "${trimmed}".`, 'success');
   };
 
@@ -538,6 +549,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
     if (onUpdateChecklist) {
       await onUpdateChecklist(updated);
     }
+    playSound('delete');
     showToast(`Removed "${task.label}" from checklist.`, 'success');
   };
 
@@ -610,6 +622,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
         setAiProvider('manual');
         setTasksDirty(false);
         handleRemovePhoto();
+        playSound('time-out');
 
         if (reason === 'auto') {
           showToast(
@@ -627,6 +640,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
         if (reason === 'auto') {
           autoTimeOutTriggeredRef.current = false;
         }
+        playSound('error');
         showToast('Failed to save time-out. Please try again.', 'error');
       } finally {
         setIsSaving(false);
@@ -708,26 +722,34 @@ const PunchClockCard = React.memo(function PunchClockCard({
       ai_provider: aiProvider,
     });
     setIsSaving(false);
+    playSound('time-in');
     showToast('Timed In! Have a productive OJT shift.', 'success');
   };
 
-  const handleManualTimeOut = () => {
+  const handleManualTimeOut = useCallback(() => {
     if (!todayLog?.time_in) return;
     if (selectedTasks.length === 0) {
+      playSound('error');
       showToast('Please check at least one task under "What did you work on?" before timing out.', 'error');
       return;
     }
+    playSound('click');
     setPendingAction('time-out');
-  };
+  }, [todayLog?.time_in, selectedTasks.length, showToast]);
 
   const handleSaveTodayLogClick = () => {
     if (!todayLog?.time_in) return;
     if (selectedTasks.length === 0) {
+      playSound('error');
       showToast('Please check at least one task under "What did you work on?" before saving.', 'error');
       return;
     }
+    playSound('click');
     setPendingAction('save-log');
   };
+
+  const { enabled: shortcutsEnabled, config: shortcutConfig } = useShortcutPreferences();
+  const punchShortcutLabel = formatShortcutLabel(shortcutConfig.punchToggle);
 
   const handleFormatCustomNotes = async () => {
     if (!customTasks.trim()) return;
@@ -758,6 +780,58 @@ const PunchClockCard = React.memo(function PunchClockCard({
     setPendingAction(null);
   };
 
+  const confirmPendingActionRef = useRef(handleConfirmPendingAction);
+  confirmPendingActionRef.current = handleConfirmPendingAction;
+
+  const toggleTaskRef = useRef(toggleTask);
+  toggleTaskRef.current = toggleTask;
+
+  useEffect(() => {
+    const onPunchShortcut = () => {
+      if (isMobileShortcutBlocked() || isSaving) return;
+
+      // Second press confirms open Time-In / Time-Out dialog
+      if (pendingAction === 'time-in' || pendingAction === 'time-out') {
+        playSound('click');
+        void confirmPendingActionRef.current();
+        return;
+      }
+
+      if (isTimedOut) return;
+      if (!isTimedIn) {
+        playSound('click');
+        setPendingAction('time-in');
+      } else {
+        handleManualTimeOut();
+      }
+    };
+
+    const onChecklistShortcut = (ev: Event) => {
+      if (isMobileShortcutBlocked() || isSaving || isChecklistLocked) return;
+      if (pendingAction !== null || showReloadConfirm) return;
+      const customEv = ev as CustomEvent<{ index?: number }>;
+      const idx = customEv.detail?.index;
+      if (typeof idx !== 'number' || idx < 0 || idx >= checklistItems.length) return;
+      toggleTaskRef.current(checklistItems[idx].label);
+    };
+
+    window.addEventListener(PUNCH_SHORTCUT_EVENT, onPunchShortcut);
+    window.addEventListener(ALT_CHECKLIST_SHORTCUT_EVENT, onChecklistShortcut);
+    return () => {
+      window.removeEventListener(PUNCH_SHORTCUT_EVENT, onPunchShortcut);
+      window.removeEventListener(ALT_CHECKLIST_SHORTCUT_EVENT, onChecklistShortcut);
+    };
+  }, [
+    isSaving,
+    isTimedIn,
+    isTimedOut,
+    isChecklistLocked,
+    pendingAction,
+    showReloadConfirm,
+    checklistItems,
+    handleManualTimeOut,
+  ]);
+
   const handleSaveTasks = async () => {
     setIsSaving(true);
     try {
@@ -774,8 +848,10 @@ const PunchClockCard = React.memo(function PunchClockCard({
         ai_provider: polished.provider,
       });
       await syncCalendarPhoto(polished.summary);
+      playSound('save');
       showToast('Saved & formatted for Weekly Report and Monthly Report.', 'success');
     } catch {
+      playSound('error');
       showToast('Failed to save log. Please try again.', 'error');
     } finally {
       setIsSaving(false);
@@ -1007,7 +1083,11 @@ const PunchClockCard = React.memo(function PunchClockCard({
               <button
                 type="button"
                 disabled={isSaving || isTimedIn}
-                onClick={() => setPendingAction('time-in')}
+                title={shortcutsEnabled && !isTimedIn ? `Time-In (${punchShortcutLabel})` : undefined}
+                onClick={() => {
+                  playSound('click');
+                  setPendingAction('time-in');
+                }}
                 className={`h-14 rounded-2xl font-clash-semibold text-base sm:text-lg flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
                   isTimedIn
                     ? 'bg-white/10 text-slate-400 cursor-not-allowed'
@@ -1015,12 +1095,13 @@ const PunchClockCard = React.memo(function PunchClockCard({
                 }`}
               >
                 <LogIn className="w-5 h-5" />
-                {isTimedIn ? 'Timed In Today' : 'Tap to Time-In'}
+                <span>{isTimedIn ? 'Timed In Today' : 'Tap to Time-In'}</span>
               </button>
 
               <button
                 type="button"
                 disabled={isSaving || !isTimedIn || isTimedOut}
+                title={shortcutsEnabled && isTimedIn && !isTimedOut ? `Time-Out (${punchShortcutLabel})` : undefined}
                 onClick={handleManualTimeOut}
                 className={`h-14 rounded-2xl font-clash-semibold text-base sm:text-lg flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
                   !isTimedIn || isTimedOut
@@ -1029,7 +1110,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
                 }`}
               >
                 <LogOut className="w-5 h-5" />
-                {isTimedOut ? 'Shift Completed' : 'Tap to Time-Out'}
+                <span>{isTimedOut ? 'Shift Completed' : 'Tap to Time-Out'}</span>
               </button>
             </div>
           </section>
