@@ -1,18 +1,24 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import {
+  CalendarCheck,
   Clock,
   CloudLightning,
   Download,
+  Eye,
+  Keyboard,
   Layers,
+  Maximize2,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Type,
+  Volume2,
   X,
 } from 'lucide-react';
 import { APP_VERSION } from '@/config/version';
@@ -22,6 +28,7 @@ import {
   WHATS_NEW_STORAGE_KEY,
 } from '@/config/changelog';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 
 export { CHANGELOG_ITEMS, WHATS_NEW_STORAGE_KEY };
 export type { ChangelogItem };
@@ -35,6 +42,12 @@ const ICON_MAP: Record<ChangelogItem['iconName'], React.ComponentType<{ classNam
   Layers,
   ShieldCheck,
   Download,
+  CalendarCheck,
+  Maximize2,
+  Eye,
+  Volume2,
+  Keyboard,
+  Type,
 };
 
 interface WhatsNewModalProps {
@@ -78,22 +91,18 @@ export default function WhatsNewModal({
     if (onClose) onClose();
   }, [onClose]);
 
+  const isVisible = mounted && isOpen && (pathname === '/dashboard' || forceShow);
+  const modalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
+
   useBodyScrollLock(isOpen);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleDismiss();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, handleDismiss]);
+  useModalCloseShortcut(
+    `whats-new-modal-${modalId}`,
+    isVisible,
+    120,
+    handleDismiss
+  );
 
   // Strict route guard: WhatsNewModal must never show outside of authenticated /dashboard
   if (pathname !== '/dashboard' && !forceShow) {
@@ -183,9 +192,10 @@ export default function WhatsNewModal({
           <button
             type="button"
             onClick={handleDismiss}
+            title={shortcutsEnabled ? `Continue (${closeLabel})` : undefined}
             className="w-full h-12 rounded-2xl bg-[#C44900] hover:bg-[#9E3B00] text-white font-clash-semibold text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
           >
-            Got it, Continue to Dashboard
+            <span>Got it, Continue to Dashboard</span>
           </button>
         </div>
       </div>

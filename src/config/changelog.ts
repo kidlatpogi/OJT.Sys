@@ -10,13 +10,67 @@ export interface ChangelogItem {
     | 'Clock'
     | 'Layers'
     | 'ShieldCheck'
-    | 'Download';
+    | 'Download'
+    | 'CalendarCheck'
+    | 'Maximize2'
+    | 'Eye'
+    | 'Volume2'
+    | 'Keyboard'
+    | 'Type';
   description: string;
 }
 
-export const WHATS_NEW_STORAGE_KEY = 'ojt_whats_new_v1_5_0_dismissed';
+export const WHATS_NEW_STORAGE_KEY = 'ojt_whats_new_v1_6_0_dismissed';
 
 export const CHANGELOG_ITEMS: ChangelogItem[] = [
+  {
+    id: 'logs-calendar-sync',
+    title: 'Read-Only Calendar & Automatic Logs Sync',
+    badge: 'Sync',
+    iconName: 'CalendarCheck',
+    description:
+      'Calendar now serves as a clean read-only inspector synced automatically with Attendance Logs, including attaching, replacing, or removing daily activity photos directly inside Edit Attendance Log.',
+  },
+  {
+    id: 'wider-logs-modal',
+    title: 'Wider Edit Attendance Log Modal',
+    badge: 'UI/UX',
+    iconName: 'Maximize2',
+    description:
+      'Expanded the Add & Edit Attendance Log dialog with a 3-column Date/Time layout and spacious Daily Accomplishments editor for faster shift review.',
+  },
+  {
+    id: 'white-photo-lightbox',
+    title: 'Crisp White Photo Preview Lightbox',
+    badge: 'Design',
+    iconName: 'Eye',
+    description:
+      'Restyled the photo preview modal with a bright white card, clean neutral stage, and slate controls matching the rest of the dashboard.',
+  },
+  {
+    id: 'sound-feedback-controls',
+    title: 'Micro-Feedback Sound Effects & Mute Controls',
+    badge: 'Audio UX',
+    iconName: 'Volume2',
+    description:
+      'Subtle Web Audio feedback cues for clicks, navigation, punches, saves, and warnings—with live-synced Mute toggles in Profile Preferences and the Desktop Side Railway.',
+  },
+  {
+    id: 'custom-keyboard-shortcuts',
+    title: 'Customizable Keyboard Shortcuts & Keycaps',
+    badge: 'Shortcuts',
+    iconName: 'Keyboard',
+    description:
+      'Power-user shortcuts for Time-In/Out (Alt+T), Closing Modals (Esc), and Cycling Navigation (Alt+N), complete with a master ON/OFF toggle, custom key binding, and live UI keycap badges.',
+  },
+  {
+    id: 'streamlined-wordmark',
+    title: 'Streamlined OJT.SYS Navigation Wordmark',
+    badge: 'Navigation',
+    iconName: 'Type',
+    description:
+      'Simplified the Dashboard Top Navigation Bar and Side Railway branding to a clean OJT.SYS wordmark for reduced visual clutter.',
+  },
   {
     id: 'railway-navigation',
     title: 'Desktop Side Railway Navigation',

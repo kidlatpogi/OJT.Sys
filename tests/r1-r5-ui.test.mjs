@@ -198,8 +198,11 @@ test('R2-T1-4: LogsTab headers and action buttons are clean of emojis', () => {
   assert.ok(!content.includes('⚡'));
 });
 
-test('R2-T1-5: DayActivityModal summary labels contain zero emojis', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+test('R2-T1-5: CalendarTab Day Activity Inspector labels contain zero emojis (and DayActivityModal is removed)', () => {
+  const removedPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  assert.equal(fs.existsSync(removedPath), false, 'DayActivityModal.tsx must be deleted');
+
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'CalendarTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.ok(!content.includes('✨'));
@@ -271,11 +274,11 @@ test('R2-T2-5 (Boundary): Long summary notes (2000+ chars) preserve clean title 
 });
 
 // ============================================================================
-// R3: Calendar Photo of the Day Horizontally Centered Preview
+// R3: LogsTab Photo of the Day Horizontally Centered Preview (migrated from retired DayActivityModal)
 // ============================================================================
 
-test('R3-T1-1: DayActivityModal photo preview container has mx-auto for horizontal centering', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+test('R3-T1-1: LogsTab photo preview container has mx-auto for horizontal centering', () => {
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   // Verify preview container with mx-auto
@@ -287,7 +290,7 @@ test('R3-T1-1: DayActivityModal photo preview container has mx-auto for horizont
 });
 
 test('R3-T1-2: Photo preview container has flex items-center justify-center', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.match(
@@ -298,7 +301,7 @@ test('R3-T1-2: Photo preview container has flex items-center justify-center', ()
 });
 
 test('R3-T1-3: Photo preview container is bounded by max-w-sm to prevent off-center stretching', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.match(
@@ -309,7 +312,7 @@ test('R3-T1-3: Photo preview container is bounded by max-w-sm to prevent off-cen
 });
 
 test('R3-T1-4: Photo preview image element uses w-full h-full object-cover', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.ok(
@@ -319,7 +322,7 @@ test('R3-T1-4: Photo preview image element uses w-full h-full object-cover', () 
 });
 
 test('R3-T1-5: Empty photo dropzone container maintains centered alignment', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.match(
@@ -345,7 +348,7 @@ test('R3-T2-1 (Boundary): Centered container accommodates landscape 16:9 images 
 });
 
 test('R3-T2-2 (Boundary): Centered container accommodates portrait 9:16 images within max-h constraint', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   // Verify max-h-48 sm:max-h-60 constraints
@@ -362,7 +365,7 @@ test('R3-T2-3 (Boundary): Square 1:1 image thumbnails maintain centered frame al
 });
 
 test('R3-T2-4 (Boundary): Small mobile viewport (320px) retains mx-auto without overflow', () => {
-  const modalMaxWidth = 512; // max-w-lg
+  const modalMaxWidth = 768; // max-w-2xl sm:max-w-3xl
   const containerMaxWidth = 384; // max-w-sm
   const mobileViewport = 320;
 
@@ -370,10 +373,11 @@ test('R3-T2-4 (Boundary): Small mobile viewport (320px) retains mx-auto without 
   const effectiveWidth = Math.min(mobileViewport - 32, containerMaxWidth);
   assert.ok(effectiveWidth <= mobileViewport);
   assert.ok(effectiveWidth > 0);
+  assert.ok(modalMaxWidth >= containerMaxWidth);
 });
 
 test('R3-T2-5 (Boundary): Photo action overlay maintains centered button cluster', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
   assert.match(
@@ -414,13 +418,19 @@ test('R4-T1-3: LogsTab imports and renders unified ImageModal from @/components/
   assert.match(content, /isOpen=\{Boolean\(lightboxPhoto\)\}/);
 });
 
-test('R4-T1-4: DayActivityModal imports and renders unified ImageModal from @/components/ImageModal', () => {
-  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+test('R4-T1-4: CalendarTab is read-only (DayActivityModal removed) and renders mobile lg:hidden inspector with ImageModal', () => {
+  const removedPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'DayActivityModal.tsx');
+  assert.equal(fs.existsSync(removedPath), false, 'DayActivityModal.tsx must be deleted');
+
+  const filePath = path.join(projectRoot, 'src', 'components', 'dashboard', 'CalendarTab.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
-  assert.match(content, /import\s+ImageModal\s+from\s+'@\/components\/ImageModal'/);
+  assert.ok(!content.includes('DayActivityModal'), 'CalendarTab must not import or render DayActivityModal');
+  assert.ok(!/Add\s+Day\s+Activity/.test(content), 'CalendarTab must not show day-activity add CTA');
+  assert.ok(!/Edit\s+Day\s+Activity/.test(content), 'CalendarTab must not show day-activity edit CTA');
+  assert.match(content, /lg:hidden/, 'CalendarTab must render mobile/tablet read-only inspector card');
   assert.match(content, /<ImageModal/);
-  assert.match(content, /isOpen=\{isImageModalOpen\}/);
+  assert.match(content, /isOpen=\{Boolean\(previewImage\)\}/);
 });
 
 test('R4-T1-5: ImageModal implements zoom toggle, Escape key listener, and click-outside dismissal', () => {
@@ -431,8 +441,8 @@ test('R4-T1-5: ImageModal implements zoom toggle, Escape key listener, and click
   assert.match(content, /isZoomed/);
   assert.match(content, /setIsZoomed/);
 
-  // Escape key handler
-  assert.match(content, /e\.key\s*===\s*'Escape'/);
+  // Escape / modal-stack close handler
+  assert.match(content, /useModalCloseShortcut/);
 
   // Click outside backdrop
   assert.match(content, /onClick=\{onClose\}/);

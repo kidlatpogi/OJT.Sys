@@ -109,7 +109,6 @@ test('Deliverable 3: All modal components use useBodyScrollLock and no-scrollbar
     'src/components/ImageModal.tsx',
     'src/components/WhatsNewModal.tsx',
     'src/components/ApkUpdateModal.tsx',
-    'src/components/dashboard/DayActivityModal.tsx',
     'src/components/dashboard/ProtectedDeleteModal.tsx',
     'src/components/dashboard/LogsTab.tsx',
     'src/components/dashboard/ReportsTab.tsx',
@@ -129,4 +128,38 @@ test('Deliverable 3: All modal components use useBodyScrollLock and no-scrollbar
       `${relPath} must use no-scrollbar or overflow-hidden to eliminate raw scrollbars`
     );
   }
+});
+
+test('Deliverable 4 (M2): LogsTab modal is widened (max-w-2xl sm:max-w-3xl) and DayActivityModal is removed', () => {
+  const removedModalPath = path.join(
+    projectRoot,
+    'src',
+    'components',
+    'dashboard',
+    'DayActivityModal.tsx'
+  );
+  assert.strictEqual(
+    fs.existsSync(removedModalPath),
+    false,
+    'DayActivityModal.tsx must be deleted'
+  );
+
+  const logsPath = path.join(projectRoot, 'src', 'components', 'dashboard', 'LogsTab.tsx');
+  const content = fs.readFileSync(logsPath, 'utf8');
+
+  assert.ok(
+    content.includes('max-w-2xl sm:max-w-3xl'),
+    'LogsTab modal must be widened with max-w-2xl sm:max-w-3xl'
+  );
+  assert.ok(
+    !/w-full\s+max-w-md\s+bg-white/.test(content),
+    'LogsTab modal card must no longer use narrow max-w-md'
+  );
+  assert.ok(content.includes('no-scrollbar'), 'LogsTab modal must include no-scrollbar');
+  assert.ok(content.includes('overflow-x-hidden'), 'LogsTab modal must include overflow-x-hidden');
+  assert.ok(content.includes('useBodyScrollLock'), 'LogsTab modal must invoke useBodyScrollLock');
+  assert.ok(
+    content.includes('useModalCloseShortcut'),
+    'LogsTab modal must register with useModalCloseShortcut'
+  );
 });

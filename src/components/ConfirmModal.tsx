@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 
 export interface ConfirmModalProps {
   isOpen: boolean;
@@ -28,18 +29,11 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  useBodyScrollLock(isOpen);
+  const modalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !loading) onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [isOpen, loading, onCancel]);
+  useBodyScrollLock(isOpen);
+  useModalCloseShortcut(`confirm-modal-${modalId}`, isOpen, 110, onCancel, loading);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -87,9 +81,10 @@ export default function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="h-12 rounded-2xl border-2 border-slate-200 hover:border-slate-400 font-mono text-xs uppercase font-bold text-slate-700 cursor-pointer"
+            title={shortcutsEnabled ? `Cancel (${closeLabel})` : undefined}
+            className="h-12 rounded-2xl border-2 border-slate-200 hover:border-slate-400 font-mono text-xs uppercase font-bold text-slate-700 cursor-pointer inline-flex items-center justify-center gap-1.5"
           >
-            {cancelLabel}
+            <span>{cancelLabel}</span>
           </button>
           <button
             type="button"

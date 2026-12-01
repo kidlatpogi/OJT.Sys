@@ -3,8 +3,30 @@ import type { CalendarEntry } from '@/types/ojt';
 import { isValidUuid } from '@/lib/internship-service';
 
 const CALENDAR_STORAGE_BUCKET = 'calendar-images';
-const DEMO_CALENDAR_KEY = 'ojt_demo_calendar_entries_v1';
+export const DEMO_CALENDAR_KEY = 'ojt_demo_calendar_entries_v1';
 export const LOCAL_CALENDAR_PREFIX = 'ojt_local_calendar_entries_';
+
+function getDemoCalendarEntries(): CalendarEntry[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(DEMO_CALENDAR_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.warn('Failed to parse demo calendar entries cache:', err);
+    return [];
+  }
+}
+
+function saveDemoCalendarEntries(entries: CalendarEntry[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(DEMO_CALENDAR_KEY, JSON.stringify(entries));
+  } catch (err) {
+    console.warn('LocalStorage quota warning for calendar entries:', err);
+  }
+}
 
 export function getLocalCalendarEntries(userId: string): CalendarEntry[] {
   if (typeof window === 'undefined' || !userId) return [];
@@ -188,9 +210,16 @@ export async function fetchCalendarEntries(
       }
 
       const results = (data as CalendarEntry[]) || [];
-      // On successful network query, update local cache
-      if (results.length > 0) {
+      // On successful network query, update local cache (even if empty when !internshipId)
+      if (!internshipId) {
         saveLocalCalendarEntries(userId, results);
+      } else {
+        const existingLocal = getLocalCalendarEntries(userId);
+        const resultDates = new Set(results.map((r) => r.date));
+        const preservedOther = existingLocal.filter(
+          (item) => item.internship_id !== internshipId && !resultDates.has(item.date)
+        );
+        saveLocalCalendarEntries(userId, [...results, ...preservedOther]);
       }
       return results;
     } catch (err) {
@@ -208,16 +237,12 @@ export async function fetchCalendarEntries(
 
   // Demo mode fallback
   if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(DEMO_CALENDAR_KEY);
-    const entries: CalendarEntry[] = raw ? JSON.parse(raw) : [];
-    if (internshipId) {
-      return entries.filter((e) => e.internship_id === internshipId);
-    }
-    return entries;
-  } catch {
-    return [];
+  const demoEntries = getDemoCalendarEntries();
+  const entries = demoEntries !== null ? demoEntries : getLocalCalendarEntries(userId);
+  if (internshipId) {
+    return entries.filter((e) => e.internship_id === internshipId);
   }
+  return entries;
 }
 
 /**
@@ -444,13 +469,8 @@ export async function saveCalendarEntry(
   const filtered = existing.filter((item) => item.date !== date);
   const updated = [newEntry, ...filtered];
 
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(DEMO_CALENDAR_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('LocalStorage quota warning for calendar entries:', e);
-    }
-  }
+  saveDemoCalendarEntries(updated);
+  saveLocalCalendarEntries(userId, updated);
 
   return newEntry;
 }
@@ -461,7 +481,8 @@ export async function saveCalendarEntry(
 export async function deleteCalendarEntry(
   userId: string,
   date: string,
-  imageUrl?: string
+  imageUrl?: string | null,
+  options?: { keepStorageFile?: boolean }
 ): Promise<void> {
   // Optimistically remove from local cache
   const localList = getLocalCalendarEntries(userId);
@@ -470,44 +491,58 @@ export async function deleteCalendarEntry(
     localList.filter((item) => item.date !== date)
   );
 
+  const keepStorageFile = options?.keepStorageFile === true;
+
   if (isSupabaseConfigured() && isValidUuid(userId)) {
-    const supabase = createClient();
-
-    let fileUrlToDelete = imageUrl;
-    if (!fileUrlToDelete) {
-      try {
-        const { data } = await supabase
-          .from('calendar_entries')
-          .select('image_url')
-          .match({ user_id: userId, date })
-          .maybeSingle();
-        fileUrlToDelete = data?.image_url;
-      } catch (e) {
-        console.warn('Could not query calendar_entries image_url prior to deletion:', e);
-      }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
     }
 
-    // 1. Delete database row
-    const { error: dbError } = await supabase
-      .from('calendar_entries')
-      .delete()
-      .match({ user_id: userId, date });
+    try {
+      const supabase = createClient();
 
-    if (dbError) {
-      console.error('Error deleting calendar row:', dbError);
-    }
-
-    // 2. Delete storage file if path matches our bucket
-    if (fileUrlToDelete && fileUrlToDelete.includes(`/${CALENDAR_STORAGE_BUCKET}/`)) {
-      try {
-        const parts = fileUrlToDelete.split(`/${CALENDAR_STORAGE_BUCKET}/`);
-        if (parts[1]) {
-          const objectPath = parts[1].split('?')[0];
-          await supabase.storage.from(CALENDAR_STORAGE_BUCKET).remove([objectPath]);
+      let fileUrlToDelete = imageUrl || undefined;
+      if (!keepStorageFile && !fileUrlToDelete) {
+        try {
+          const { data } = await supabase
+            .from('calendar_entries')
+            .select('image_url')
+            .match({ user_id: userId, date })
+            .maybeSingle();
+          fileUrlToDelete = data?.image_url;
+        } catch (e) {
+          console.warn('Could not query calendar_entries image_url prior to deletion:', e);
         }
-      } catch (storageErr) {
-        console.warn('Failed to delete image object from storage:', storageErr);
       }
+
+      // 1. Delete database row
+      const { error: dbError } = await supabase
+        .from('calendar_entries')
+        .delete()
+        .match({ user_id: userId, date });
+
+      if (dbError) {
+        console.error('Error deleting calendar row:', dbError);
+      }
+
+      // 2. Delete storage file unless caller explicitly preserves it (e.g., date move)
+      if (
+        !keepStorageFile &&
+        fileUrlToDelete &&
+        fileUrlToDelete.includes(`/${CALENDAR_STORAGE_BUCKET}/`)
+      ) {
+        try {
+          const parts = fileUrlToDelete.split(`/${CALENDAR_STORAGE_BUCKET}/`);
+          if (parts[1]) {
+            const objectPath = parts[1].split('?')[0];
+            await supabase.storage.from(CALENDAR_STORAGE_BUCKET).remove([objectPath]);
+          }
+        } catch (storageErr) {
+          console.warn('Failed to delete image object from storage:', storageErr);
+        }
+      }
+    } catch (err) {
+      console.warn('Unexpected error deleting calendar entry remotely:', err);
     }
 
     return;
@@ -518,8 +553,181 @@ export async function deleteCalendarEntry(
   try {
     const existing = await fetchCalendarEntries(userId);
     const updated = existing.filter((item) => item.date !== date);
-    localStorage.setItem(DEMO_CALENDAR_KEY, JSON.stringify(updated));
+    saveDemoCalendarEntries(updated);
+    saveLocalCalendarEntries(userId, updated);
   } catch (e) {
     console.error('Failed to delete demo calendar entry:', e);
   }
+}
+
+/**
+ * Synchronize calendar entries when an attendance log is created, edited, or moved to another date.
+ * Updates both local/demo caches (preserving entries across all internships) and Supabase when online.
+ */
+export async function syncCalendarEntryWithLog(params: {
+  userId: string;
+  date: string;
+  originalDate?: string;
+  description: string;
+  title?: string;
+  internshipId?: string | null;
+  mode: 'supabase' | 'demo';
+  currentEntries: CalendarEntry[];
+}): Promise<CalendarEntry[]> {
+  const {
+    userId,
+    date,
+    originalDate,
+    description,
+    title,
+    internshipId,
+    mode,
+    currentEntries,
+  } = params;
+
+  const trimmedDesc = description.trim();
+  const localAll = getLocalCalendarEntries(userId);
+  const demoAll = mode === 'demo' ? getDemoCalendarEntries() ?? [] : [];
+
+  const matchesInternship = (e: CalendarEntry): boolean =>
+    !internshipId || !e.internship_id || e.internship_id === internshipId;
+
+  const findEntryByDate = (targetDate: string): CalendarEntry | undefined =>
+    currentEntries.find((e) => e.date === targetDate && matchesInternship(e)) ||
+    localAll.find((e) => e.date === targetDate && matchesInternship(e)) ||
+    demoAll.find((e) => e.date === targetDate && matchesInternship(e));
+
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+  const canUseSupabase =
+    mode === 'supabase' && isSupabaseConfigured() && isValidUuid(userId);
+
+  // Case A: Date was changed and an entry exists on originalDate -> shift it to date
+  if (originalDate && originalDate !== date) {
+    const sourceEntry = findEntryByDate(originalDate);
+    if (sourceEntry && matchesInternship(sourceEntry)) {
+      const matchesActiveInternship = matchesInternship(sourceEntry);
+      const movedEntry: CalendarEntry = {
+        ...sourceEntry,
+        date,
+        description: trimmedDesc,
+        title: title?.trim() || sourceEntry.title || 'What did you work on?',
+        internship_id:
+          internshipId !== undefined
+            ? (internshipId ?? sourceEntry.internship_id ?? null)
+            : (sourceEntry.internship_id ?? null),
+        updated_at: new Date().toISOString(),
+      };
+
+      const filteredCurrent = currentEntries.filter(
+        (e) => e.date !== originalDate && e.date !== date
+      );
+      const nextEntries = matchesActiveInternship
+        ? [movedEntry, ...filteredCurrent]
+        : filteredCurrent;
+
+      const updatedLocal = [
+        movedEntry,
+        ...localAll.filter((e) => e.date !== originalDate && e.date !== date),
+      ];
+      saveLocalCalendarEntries(userId, updatedLocal);
+
+      if (mode === 'demo') {
+        const demoBase = demoAll.length > 0 ? demoAll : localAll;
+        saveDemoCalendarEntries([
+          movedEntry,
+          ...demoBase.filter((e) => e.date !== originalDate && e.date !== date),
+        ]);
+      }
+
+      if (canUseSupabase && isOnline && movedEntry.image_url) {
+        try {
+          const saved = await saveCalendarEntry(
+            userId,
+            date,
+            movedEntry.image_url,
+            trimmedDesc,
+            movedEntry.title || 'What did you work on?',
+            movedEntry.internship_id
+          );
+          await deleteCalendarEntry(userId, originalDate, sourceEntry.image_url, {
+            keepStorageFile: true,
+          });
+          return matchesActiveInternship
+            ? [saved, ...filteredCurrent]
+            : filteredCurrent;
+        } catch (err) {
+          console.warn('Failed to sync moved calendar entry to Supabase:', err);
+        }
+      }
+
+      return nextEntries;
+    }
+  }
+
+  // Case B: Entry exists on target date -> sync description (and metadata)
+  const existingEntry = findEntryByDate(date);
+  if (existingEntry && matchesInternship(existingEntry)) {
+    const matchesActiveInternship = matchesInternship(existingEntry);
+    const updatedEntry: CalendarEntry = {
+      ...existingEntry,
+      description: trimmedDesc,
+      title: title?.trim() || existingEntry.title || 'What did you work on?',
+      internship_id:
+        internshipId !== undefined
+          ? (internshipId ?? existingEntry.internship_id ?? null)
+          : (existingEntry.internship_id ?? null),
+      updated_at: new Date().toISOString(),
+    };
+
+    const hasInCurrent = currentEntries.some(
+      (e) => e.date === date && matchesInternship(e)
+    );
+    const nextEntries = hasInCurrent
+      ? currentEntries.map((e) =>
+          e.date === date && matchesInternship(e) ? updatedEntry : e
+        )
+      : matchesActiveInternship
+      ? [updatedEntry, ...currentEntries]
+      : currentEntries;
+
+    saveLocalCalendarEntries(userId, [
+      updatedEntry,
+      ...localAll.filter((e) => e.date !== date),
+    ]);
+
+    if (mode === 'demo') {
+      const demoBase = demoAll.length > 0 ? demoAll : localAll;
+      saveDemoCalendarEntries([
+        updatedEntry,
+        ...demoBase.filter((e) => e.date !== date),
+      ]);
+    }
+
+    if (canUseSupabase && isOnline && updatedEntry.image_url) {
+      try {
+        const saved = await saveCalendarEntry(
+          userId,
+          date,
+          updatedEntry.image_url,
+          trimmedDesc,
+          updatedEntry.title || 'What did you work on?',
+          updatedEntry.internship_id
+        );
+        return hasInCurrent
+          ? currentEntries.map((e) =>
+              e.date === date && matchesInternship(e) ? saved : e
+            )
+          : matchesActiveInternship
+          ? [saved, ...currentEntries]
+          : currentEntries;
+      } catch (err) {
+        console.warn('Failed to sync updated calendar entry to Supabase:', err);
+      }
+    }
+
+    return nextEntries;
+  }
+
+  // Case C: No calendar entry exists on originalDate or date -> do not create dummy empty-image row
+  return currentEntries;
 }

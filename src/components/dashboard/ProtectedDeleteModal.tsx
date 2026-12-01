@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -15,6 +15,7 @@ import { AttendanceLog } from '@/types/ojt';
 import { formatHoursWhole, formatReportDate } from '@/lib/ojt-calculations';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 
 export interface ProtectedDeleteModalProps {
   isOpen: boolean;
@@ -152,24 +153,21 @@ export default function ProtectedDeleteModal({
     onCancel();
   }, [isVerifying, loading, onCancel]);
 
+  const isBusy = isVerifying || loading;
+  const modalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
+
   // Global scroll lock: prevent background page scrolling while modal is open
   useBodyScrollLock(isOpen);
 
-  // Handle ESC key
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isVerifying && !loading) {
-        handleDismiss();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, isVerifying, loading, handleDismiss]);
+  // Register with topmost modal close shortcut stack
+  useModalCloseShortcut(
+    `protected-delete-modal-${modalId}`,
+    isOpen,
+    120,
+    handleDismiss,
+    isBusy
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,8 +212,6 @@ export default function ProtectedDeleteModal({
   };
 
   if (!isOpen || typeof document === 'undefined') return null;
-
-  const isBusy = isVerifying || loading;
 
   return createPortal(
     <div
@@ -345,9 +341,10 @@ export default function ProtectedDeleteModal({
               type="button"
               disabled={isBusy}
               onClick={handleDismiss}
-              className="h-12 rounded-2xl border-2 border-slate-200 hover:border-slate-400 font-mono text-xs uppercase font-bold text-slate-700 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title={shortcutsEnabled ? `Cancel (${closeLabel})` : undefined}
+              className="h-12 rounded-2xl border-2 border-slate-200 hover:border-slate-400 font-mono text-xs uppercase font-bold text-slate-700 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5"
             >
-              Cancel
+              <span>Cancel</span>
             </button>
 
             <button

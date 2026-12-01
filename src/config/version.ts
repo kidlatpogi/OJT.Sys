@@ -1,9 +1,9 @@
-export const APP_VERSION = '1.3.0';
-export const APP_VERSION_CODE = 5;
-export const MIN_SUPPORTED_APK_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
+export const APP_VERSION_CODE = 6;
+export const MIN_SUPPORTED_APK_VERSION = '1.4.0';
 export const APK_DOWNLOAD_URL = '/downloads/ojt-sys.apk';
 export const LANDING_PAGE_APK_SECTION = '/#android-download';
-export const APK_UPDATE_STORAGE_KEY = 'ojt_apk_update_v1_3_0_dismissed';
+export const APK_UPDATE_STORAGE_KEY = 'ojt_apk_update_v1_4_0_dismissed';
 
 /**
  * Compare two semver strings like "1.2.0" and "1.3.0"

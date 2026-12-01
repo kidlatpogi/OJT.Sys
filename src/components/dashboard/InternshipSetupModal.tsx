@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, X } from 'lucide-react';
 import { Internship, UserProfile } from '@/types/ojt';
 import { useBodyScrollLock } from '@/lib/scroll-lock';
+import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 import StandardProfileFields, {
   combineFullName,
   splitFullName,
@@ -84,19 +85,20 @@ export default function InternshipSetupModal({
   });
 
   const [saving, setSaving] = useState(false);
+  const modalId = useId();
+  const { enabled: shortcutsEnabled, closeLabel } = useShortcutPreferences();
 
   // Global scroll lock: prevent background page scrolling while modal is open
   useBodyScrollLock(true);
 
-  // Handle ESC key to close modal if dismissable
-  useEffect(() => {
-    if (!onClose) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, saving]);
+  // Register with topmost modal close shortcut stack (only when dismissable via onClose)
+  useModalCloseShortcut(
+    `internship-setup-modal-${modalId}`,
+    true,
+    105,
+    onClose,
+    saving
+  );
 
   const handleFieldChange = (field: keyof StandardProfileFormData, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -259,10 +261,12 @@ export default function InternshipSetupModal({
             {onClose && (
               <button
                 type="button"
+                disabled={saving}
                 onClick={onClose}
-                className="flex-1 h-12 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-mono text-sm font-bold transition-colors cursor-pointer"
+                title={shortcutsEnabled ? `Cancel (${closeLabel})` : undefined}
+                className="flex-1 h-12 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-mono text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-60"
               >
-                Cancel
+                <span>Cancel</span>
               </button>
             )}
             <button
