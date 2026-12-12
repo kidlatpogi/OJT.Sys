@@ -193,10 +193,9 @@ function buildFilledDocxBuffer(body: ExportPayload): Buffer {
     const weekLogs = sortedLogs
       .filter((l) => l.date >= bounds.start && l.date <= bounds.end)
       .slice(0, 5);
-    const totalWeeklyHours = weekLogs.reduce(
-      (acc, l) => acc + Math.ceil(Number(l.hours_worked) || 0),
-      0
-    );
+    const totalWeeklyHours = Math.round(
+      weekLogs.reduce((acc, l) => acc + (Number(l.hours_worked) || 0), 0) * 100
+    ) / 100;
 
     for (let i = 0; i < allParagraphs.length; i++) {
       const p = allParagraphs.item(i)!;
@@ -245,7 +244,9 @@ function buildFilledDocxBuffer(body: ExportPayload): Buffer {
     }
   } else if (type === '005') {
     const rollups = buildMonthlyRollups(sortedLogs, activeMonth).slice(0, 4);
-    const totalMonthlyHours = rollups.reduce((acc, w) => acc + Math.ceil(w.totalHours), 0);
+    const totalMonthlyHours = Math.round(
+      rollups.reduce((acc, w) => acc + (Number(w.totalHours) || 0), 0) * 100
+    ) / 100;
 
     for (let i = 0; i < allParagraphs.length; i++) {
       const p = allParagraphs.item(i)!;
