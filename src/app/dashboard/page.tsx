@@ -540,7 +540,7 @@ export default function DashboardPage() {
   const totalHoursServed = useMemo(() => {
     const completedHours = activeLogs.reduce((acc, item) => {
       // If item is todayLog without time_out, item.hours_worked is 0
-      return acc + Math.round(Number(item.hours_worked) || 0);
+      return Math.round((acc + (Number(item.hours_worked) || 0)) * 100) / 100;
     }, 0);
     return completedHours + liveInProgressHours;
   }, [activeLogs, liveInProgressHours]);
@@ -565,7 +565,7 @@ export default function DashboardPage() {
         if (l.internship_id) return l.internship_id === internshipId;
         return firstInternship ? firstInternship.id === internshipId : false;
       });
-      const completed = matched.reduce((acc, item) => acc + Math.round(Number(item.hours_worked) || 0), 0);
+      const completed = Math.round(matched.reduce((acc, item) => acc + (Number(item.hours_worked) || 0), 0) * 100) / 100;
       const isCurrentlyActive = (activeInternship?.id === internshipId) || (activeInternshipId === internshipId);
       return completed + (isCurrentlyActive ? liveInProgressHours : 0);
     },

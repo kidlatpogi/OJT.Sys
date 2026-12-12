@@ -81,7 +81,7 @@ export function sanitizeLogsPayload(rawLogs: unknown): AttendanceLog[] {
         date,
         time_in: typeof rec.time_in === 'string' ? sanitizePlainText(rec.time_in, 40) : null,
         time_out: typeof rec.time_out === 'string' ? sanitizePlainText(rec.time_out, 40) : null,
-        hours_worked: Math.min(24, Math.max(0, Math.ceil(Number(rec.hours_worked) || 0))),
+        hours_worked: Math.min(24, Math.max(0, Math.round((Number(rec.hours_worked) || 0) * 100) / 100)),
         tasks_selected: tasks,
         custom_tasks: sanitizeMultilineText(rec.custom_tasks, 600),
         ai_summary: sanitizeMultilineText(rec.ai_summary, 1500),
