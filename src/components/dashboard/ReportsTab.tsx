@@ -90,14 +90,15 @@ export default function ReportsTab({ profile, logs }: ReportsTabProps) {
   const weeklyLogs = sortedLogs
     .filter((l) => l.date >= weekBounds.start && l.date <= weekBounds.end)
     .slice(0, 5);
-  const weeklyTotal = weeklyLogs.reduce(
-    (sum, l) => sum + Math.ceil(Number(l.hours_worked) || 0),
-    0
-  );
+  const weeklyTotal = Math.round(
+    weeklyLogs.reduce((sum, l) => sum + (Number(l.hours_worked) || 0), 0) * 100
+  ) / 100;
 
   // Monthly Report (rolls up completed weeks for target month)
   const monthlyRollups = buildMonthlyRollups(sortedLogs, monthFilter).slice(0, 4);
-  const monthlyTotal = monthlyRollups.reduce((sum, r) => sum + Math.ceil(r.totalHours), 0);
+  const monthlyTotal = Math.round(
+    monthlyRollups.reduce((sum, r) => sum + (Number(r.totalHours) || 0), 0) * 100
+  ) / 100;
   const isMonthInProgress = monthFilter >= currentMonthKey;
 
   useEffect(() => {

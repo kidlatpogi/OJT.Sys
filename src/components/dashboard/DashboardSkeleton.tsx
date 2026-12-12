@@ -13,24 +13,24 @@ export function DashboardSkeleton() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column (5 cols on desktop): Clock Card Skeleton */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-[#141313] rounded-3xl p-5 sm:p-7 border border-slate-800 shadow-sm space-y-5">
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border-2 border-gray-200/80 shadow-xs space-y-5">
             <div className="space-y-2">
-              <div className="h-3 w-32 bg-slate-800 rounded" />
-              <div className="h-10 w-48 bg-slate-800 rounded-lg" />
+              <div className="h-3 w-32 bg-gray-200 rounded" />
+              <div className="h-10 w-48 bg-gray-200 rounded-lg" />
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
               {[1, 2, 3].map((card) => (
-                <div key={card} className="bg-[#201f1f] rounded-2xl p-3 space-y-1.5">
-                  <div className="h-2.5 w-12 bg-slate-800 rounded" />
-                  <div className="h-4 w-14 bg-slate-700 rounded" />
+                <div key={card} className="bg-gray-100 rounded-2xl p-3 space-y-1.5">
+                  <div className="h-2.5 w-12 bg-gray-200 rounded" />
+                  <div className="h-4 w-14 bg-gray-200 rounded" />
                 </div>
               ))}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <div className="h-14 rounded-2xl bg-[#C44900]/40" />
-              <div className="h-14 rounded-2xl bg-white/10" />
+              <div className="h-14 rounded-2xl bg-gray-200" />
+              <div className="h-14 rounded-2xl bg-gray-100" />
             </div>
           </div>
 

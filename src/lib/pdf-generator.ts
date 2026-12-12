@@ -418,14 +418,18 @@ export async function generateOfficialPdf(params: {
 
     let totalHoursSum = 0;
     if (isWeekly) {
-      totalHoursSum = sortedLogs
-        .filter((l) => l.date >= bounds.start && l.date <= bounds.end)
-        .slice(0, 5)
-        .reduce((acc, l) => acc + Math.ceil(Number(l.hours_worked) || 0), 0);
+      totalHoursSum = Math.round(
+        sortedLogs
+          .filter((l) => l.date >= bounds.start && l.date <= bounds.end)
+          .slice(0, 5)
+          .reduce((acc, l) => acc + (Number(l.hours_worked) || 0), 0) * 100
+      ) / 100;
     } else {
-      totalHoursSum = buildMonthlyRollups(sortedLogs, activeMonth)
-        .slice(0, 4)
-        .reduce((acc, w) => acc + Math.ceil(w.totalHours), 0);
+      totalHoursSum = Math.round(
+        buildMonthlyRollups(sortedLogs, activeMonth)
+          .slice(0, 4)
+          .reduce((acc, w) => acc + (Number(w.totalHours) || 0), 0) * 100
+      ) / 100;
     }
 
     for (const row of rowsData) {

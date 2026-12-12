@@ -2,7 +2,7 @@ import type { AttendanceLog } from '../types/ojt';
 
 /**
  * Computes net working hours between two ISO timestamps,
- * rounding up to the nearest whole hour (no decimals).
+ * preserving fractional hours (rounded to 2 decimal places, e.g. 8.25, 8.5).
  */
 export function calculateShiftHours(
   timeInIso: string | null,
@@ -14,19 +14,18 @@ export function calculateShiftHours(
   const end = new Date(timeOutIso).getTime();
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
 
-  // Use whole minutes so seconds past the hour don't inflate an exact 9h shift
+  // Use whole minutes so seconds past the hour don't inflate an exact shift
   const grossMinutes = Math.floor((end - start) / 60000);
   const deduction = grossMinutes >= 300 ? Math.max(0, lunchBreakMinutes) : 0;
   const netMinutes = Math.max(0, grossMinutes - deduction);
   if (netMinutes === 0) return 0;
 
-  // Round to nearest whole hour (no decimals) so brief tests like 2m record as 0h
-  return Math.round(netMinutes / 60);
+  return Math.round((netMinutes / 60) * 100) / 100;
 }
 
 export function formatHoursWhole(hours: number): string {
-  const rounded = Math.round(Math.max(0, Number(hours) || 0));
-  return `${rounded}h`;
+  const clean = Math.round(Math.max(0, Number(hours) || 0) * 100) / 100;
+  return `${clean}h`;
 }
 
 export const formatWholeHours = formatHoursWhole;
@@ -152,6 +151,42 @@ export interface MonthlyWeekRollup {
   totalHours: number;
 }
 
+/**
+ * Condenses a week's daily accomplishment lines into a concise, non-redundant
+ * weekly summary without losing any distinct tasks or topics.
+ */
+export function summarizeWeeklyAccomplishments(lines: string[]): string {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+
+  for (const raw of lines) {
+    const cleaned = raw.replace(/^[•\-*]\s*/, '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase().replace(/[.,;:!?]+$/, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(cleaned);
+  }
+
+  if (unique.length === 0) {
+    return '• Completed assigned weekly internship deliverables.';
+  }
+
+  // If 4 or fewer distinct items, keep them concise
+  if (unique.length <= 4) {
+    return unique.map((line) => `• ${line}`).join('\n');
+  }
+
+  // Group into concise summary bullets (up to 4 bullets) so all topics are preserved
+  const chunkSize = Math.ceil(unique.length / 4);
+  const summarized: string[] = [];
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const group = unique.slice(i, i + chunkSize).map((item) => item.replace(/\.+$/, ''));
+    summarized.push(`• ${group.join('; ')}.`);
+  }
+  return summarized.join('\n');
+}
+
 export function buildMonthlyRollups(logs: AttendanceLog[], yearMonth: string): MonthlyWeekRollup[] {
   const monthLogs = logs
     .filter((l) => l.date.startsWith(yearMonth))
@@ -169,30 +204,25 @@ export function buildMonthlyRollups(logs: AttendanceLog[], yearMonth: string): M
   }
 
   return Array.from(map.values()).map((week) => {
-    const bulletSet = new Set<string>();
+    const allLines: string[] = [];
     let totalHours = 0;
 
     for (const item of week.items) {
-      totalHours += Math.ceil(Number(item.hours_worked) || 0);
+      totalHours += Number(item.hours_worked) || 0;
       const source = item.ai_summary || item.custom_tasks || item.tasks_selected.join(', ');
       source
         .split('\n')
         .map((line) => line.replace(/^[•\-*]\s*/, '').trim())
         .filter(Boolean)
-        .forEach((line) => bulletSet.add(line));
+        .forEach((line) => allLines.push(line));
     }
-
-    const bullets = Array.from(bulletSet)
-      .slice(0, 6)
-      .map((line) => `• ${line}`)
-      .join('\n');
 
     return {
       weekStart: week.start,
       weekEnd: week.end,
       dateRangeLabel: week.label,
-      weeklyAccomplishments: bullets || '• Completed assigned weekly internship deliverables.',
-      totalHours: Math.ceil(totalHours),
+      weeklyAccomplishments: summarizeWeeklyAccomplishments(allLines),
+      totalHours: Math.round(totalHours * 100) / 100,
     };
   });
 }
@@ -206,7 +236,7 @@ export function computeAttendanceTotals(logs: AttendanceLog[], periodDates: stri
   let totalThisPeriod = 0;
 
   for (const log of sorted) {
-    const hrs = Math.ceil(Number(log.hours_worked) || 0);
+    const hrs = Number(log.hours_worked) || 0;
     if (periodSet.has(log.date)) {
       totalThisPeriod += hrs;
     } else if (log.date < firstPeriodDate) {
@@ -214,7 +244,9 @@ export function computeAttendanceTotals(logs: AttendanceLog[], periodDates: stri
     }
   }
 
-  const totalHoursServed = previousTotal + totalThisPeriod;
+  previousTotal = Math.round(previousTotal * 100) / 100;
+  totalThisPeriod = Math.round(totalThisPeriod * 100) / 100;
+  const totalHoursServed = Math.round((previousTotal + totalThisPeriod) * 100) / 100;
 
   return { previousTotal, totalThisPeriod, totalHoursServed };
 }
