@@ -293,7 +293,13 @@ export function useSlidingIndicator(
 
     update();
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(container);
+    return () => {
+      window.removeEventListener('resize', update);
+      ro?.disconnect();
+    };
   }, [containerRef, activeKey, axis]);
 
   return style;
