@@ -33,6 +33,7 @@ import {
   uploadCalendarImage,
 } from '@/lib/calendar-service';
 import { playSound } from '@/lib/sound-effects';
+import { spawnCelebrationParticles } from '@/lib/ux-motion';
 import {
   ALT_CHECKLIST_SHORTCUT_EVENT,
   formatShortcutLabel,
@@ -428,13 +429,17 @@ const PunchClockCard = React.memo(function PunchClockCard({
     [profile.id, profile.active_internship_id, todayStr, selectedPhoto, existingPhotoUrl, showToast]
   );
 
-  const toggleTask = (label: string) => {
+  const toggleTask = (label: string, anchor?: HTMLElement | null) => {
     if (isChecklistLocked) return;
+    const isCompleting = !selectedTasks.includes(label);
     playSound('click');
+    if (isCompleting && anchor) {
+      spawnCelebrationParticles(anchor);
+    }
     setTasksDirty(true);
-    const nextTasks = selectedTasks.includes(label)
-      ? selectedTasks.filter((item) => item !== label)
-      : [...selectedTasks, label];
+    const nextTasks = isCompleting
+      ? [...selectedTasks, label]
+      : selectedTasks.filter((item) => item !== label);
     setSelectedTasks(nextTasks);
 
     // Immediately sync with parent logs & Day Activity Inspector if clocked in
@@ -1489,7 +1494,7 @@ const PunchClockCard = React.memo(function PunchClockCard({
                   key={task.id}
                   type="button"
                   disabled={isChecklistLocked}
-                  onClick={() => toggleTask(task.label)}
+                  onClick={(e) => toggleTask(task.label, e.currentTarget)}
                   className={`min-h-[48px] px-3.5 py-2.5 rounded-2xl border-2 text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
                     active
                       ? 'border-[#C44900] bg-[#C44900]/8 text-slate-900'

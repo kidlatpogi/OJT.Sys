@@ -40,6 +40,7 @@ import {
 } from '@/lib/calendar-service';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { isValidUuid } from '@/lib/internship-service';
+import { useFlipList } from '@/lib/ux-motion';
 import { useModalCloseShortcut, useShortcutPreferences } from '@/lib/keyboard-shortcuts';
 import { playSound } from '@/lib/sound-effects';
 
@@ -503,6 +504,8 @@ export default function LogsTab({
     }
   };
 
+  const flipListRef = useFlipList(filteredLogs.map((l) => l.id).join(','));
+
   const totalLoggedHours = useMemo(() => {
     return logs.reduce((sum, l) => sum + (Number(l.hours_worked) || 0), 0);
   }, [logs]);
@@ -716,7 +719,10 @@ export default function LogsTab({
         </div>
       ) : (
         /* ITEM 4: Show logs in "ONE" column only */
-        <div className="space-y-3.5">
+        <div
+          ref={flipListRef}
+          className="space-y-3.5"
+        >
           {filteredLogs.map((log) => {
             const calEntry = calendarMap.get(log.date);
             const hasPhoto = Boolean(calEntry?.image_url);
@@ -726,6 +732,7 @@ export default function LogsTab({
             return (
               <article
                 key={log.id}
+                data-flip-key={log.id}
                 className="bg-white border-2 border-slate-200/80 hover:border-[#C44900] rounded-2xl sm:rounded-3xl p-4 sm:p-5 transition-colors shadow-xs"
               >
                 <div className="flex items-start justify-between gap-3">
