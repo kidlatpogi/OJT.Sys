@@ -27,6 +27,11 @@ import ProtectedDeleteModal from '@/components/dashboard/ProtectedDeleteModal';
 import { DashboardSkeleton, TabContentSkeleton } from '@/components/dashboard/DashboardSkeleton';
 import WhatsNewModal from '@/components/WhatsNewModal';
 import ApkUpdateModal from '@/components/ApkUpdateModal';
+import {
+  AnimatedNumber,
+  useElasticOverscroll,
+  useSlidingIndicator,
+} from '@/lib/ux-motion';
 
 const CalendarTab = dynamic(() => import('@/components/dashboard/CalendarTab'), {
   loading: () => <TabContentSkeleton label="Calendar" />,
@@ -139,6 +144,16 @@ export default function DashboardPage() {
   activeTabRef.current = activeTab;
   const calendarEntriesRef = useRef<CalendarEntry[]>([]);
   calendarEntriesRef.current = calendarEntries;
+
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
+  const railNavRef = useRef<HTMLDivElement | null>(null);
+  const topNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLDivElement | null>(null);
+
+  useElasticOverscroll(scrollContainerRef);
+  const railIndicator = useSlidingIndicator(railNavRef, activeTab, 'y');
+  const topIndicator = useSlidingIndicator(topNavRef, activeTab, 'x');
+  const mobileIndicator = useSlidingIndicator(mobileNavRef, activeTab, 'x');
 
   useEffect(() => {
     setSoundMutedState(isSoundMuted());
@@ -1066,28 +1081,36 @@ export default function DashboardPage() {
 
             {/* Navigation items (scrollable if viewport height is small) */}
             <nav className="flex-1 overflow-y-auto no-scrollbar space-y-1.5 pt-1" aria-label="Side rail navigation">
-              {NAV_ITEMS.map((item) => {
-                const isActive = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      playSound('nav');
-                      setActiveTab(item.key);
-                    }}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-mono text-xs font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#C44900] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-black hover:bg-slate-100'
-                    }`}
-                    title={item.label}
-                  >
-                    <span className="shrink-0">{item.icon}</span>
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+              <div ref={railNavRef} className="relative space-y-1.5">
+                <div
+                  aria-hidden="true"
+                  style={railIndicator}
+                  className="pointer-events-none absolute rounded-2xl bg-[#C44900] shadow-xs transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-0"
+                />
+                {NAV_ITEMS.map((item) => {
+                  const isActive = activeTab === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      data-tab-key={item.key}
+                      type="button"
+                      onClick={() => {
+                        playSound('nav');
+                        setActiveTab(item.key);
+                      }}
+                      className={`relative z-10 w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl font-mono text-xs font-bold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'text-white'
+                          : 'text-slate-600 hover:text-black hover:bg-slate-100/70'
+                      }`}
+                      title={item.label}
+                    >
+                      <span className="shrink-0">{item.icon}</span>
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
               {/* Sound Toggle Switch directly below Profile */}
               <div className="pt-2 mt-2 border-t border-slate-100">
@@ -1225,18 +1248,27 @@ export default function DashboardPage() {
                   </span>
                 ) : null}
 
-                <nav className="flex items-center gap-1 bg-white border border-slate-200 rounded-2xl p-1 shadow-xs">
+                <nav
+                  ref={topNavRef}
+                  className="relative flex items-center gap-1 bg-white border border-slate-200 rounded-2xl p-1 shadow-xs"
+                >
+                  <div
+                    aria-hidden="true"
+                    style={topIndicator}
+                    className="pointer-events-none absolute rounded-xl bg-[#C44900] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-0"
+                  />
                   {NAV_ITEMS.map((item) => (
                     <button
                       key={item.key}
+                      data-tab-key={item.key}
                       type="button"
                       onClick={() => {
                         playSound('nav');
                         setActiveTab(item.key);
                       }}
-                      className={`px-3.5 py-1.5 rounded-xl font-mono text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`relative z-10 px-3.5 py-1.5 rounded-xl font-mono text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                         activeTab === item.key
-                          ? 'bg-[#C44900] text-white'
+                          ? 'text-white'
                           : 'text-slate-600 hover:text-black'
                       }`}
                     >
@@ -1264,7 +1296,10 @@ export default function DashboardPage() {
         )}
 
       {/* Main Content */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 space-y-5">
+      <main
+        ref={scrollContainerRef}
+        className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 space-y-5"
+      >
         {/* Mobile Program Switcher (shown on mobile since header is hidden per R1) */}
         {internships.length > 0 && (
           <div className="sm:hidden">
@@ -1295,7 +1330,7 @@ export default function DashboardPage() {
               </p>
               <div className="flex items-baseline gap-1.5 mt-0.5">
                 <span className="font-clash-semibold text-2xl sm:text-3xl font-bold text-[#C44900]">
-                  {formatHoursWhole(totalHoursServed)}
+                  <AnimatedNumber value={totalHoursServed} suffix="h" />
                 </span>
                 <span className="font-mono text-xs text-slate-500">
                   / {effectiveProfile.target_hours}h ({progressPct}%)
@@ -1562,19 +1597,25 @@ export default function DashboardPage() {
         aria-label="Mobile navigation"
         className="no-print sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 pt-2 pb-1 safe-bottom"
       >
-        <div className="grid grid-cols-6 gap-0.5 max-w-lg mx-auto">
+        <div ref={mobileNavRef} className="relative grid grid-cols-6 gap-0.5 max-w-lg mx-auto">
+          <div
+            aria-hidden="true"
+            style={mobileIndicator}
+            className="pointer-events-none absolute rounded-xl bg-[#C44900]/10 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-0"
+          />
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.key;
             return (
               <button
                 key={item.key}
+                data-tab-key={item.key}
                 type="button"
                 onClick={() => {
                   playSound('nav');
                   setActiveTab(item.key);
                 }}
-                className={`py-1.5 px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                  active ? 'text-[#C44900] bg-[#C44900]/8' : 'text-slate-500'
+                className={`relative z-10 py-1.5 px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                  active ? 'text-[#C44900]' : 'text-slate-500'
                 }`}
               >
                 {item.icon}
