@@ -504,6 +504,8 @@ export default function LogsTab({
     }
   };
 
+  const flipListRef = useFlipList(filteredLogs.map((l) => l.id).join(','));
+
   const totalLoggedHours = useMemo(() => {
     return logs.reduce((sum, l) => sum + (Number(l.hours_worked) || 0), 0);
   }, [logs]);
@@ -718,7 +720,7 @@ export default function LogsTab({
       ) : (
         /* ITEM 4: Show logs in "ONE" column only */
         <div
-          ref={useFlipList(filteredLogs.map((l) => l.id).join(','))}
+          ref={flipListRef}
           className="space-y-3.5"
         >
           {filteredLogs.map((log) => {

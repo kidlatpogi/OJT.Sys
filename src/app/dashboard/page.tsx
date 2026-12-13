@@ -263,9 +263,7 @@ export default function DashboardPage() {
   }, []);
 
   // Offline-first sync states
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const [isOnline, setIsOnline] = useState<boolean>(true);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const cloudSyncDebounceRef = useRef<NodeJS.Timeout | null>(null);
