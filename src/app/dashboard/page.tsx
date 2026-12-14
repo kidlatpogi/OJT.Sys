@@ -1320,7 +1320,7 @@ export default function DashboardPage() {
 
         {/* Compact Cumulative OJT Hours Progress Strip */}
         <section className="no-print bg-white border-2 border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 font-bold truncate">
                 {effectiveProfile.full_name}
@@ -1330,13 +1330,13 @@ export default function DashboardPage() {
                 <span className="font-clash-semibold text-2xl sm:text-3xl font-bold text-[#C44900]">
                   <AnimatedNumber value={totalHoursServed} suffix="h" />
                 </span>
-                <span className="font-mono text-xs text-slate-500">
+                <span className="font-mono text-xs text-slate-500 whitespace-nowrap">
                   / {effectiveProfile.target_hours}h ({progressPct}%)
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Offline / Syncing / Synced Status Badge */}
               {!isOnline ? (
                 <span
