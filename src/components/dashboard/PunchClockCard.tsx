@@ -855,12 +855,20 @@ const PunchClockCard = React.memo(function PunchClockCard({
     setIsSaving(true);
     try {
       const polished = await getAutoPolishedOutput();
+      const computedHours =
+        todayLog?.time_in && todayLog?.time_out
+          ? calculateShiftHours(
+              todayLog.time_in,
+              todayLog.time_out,
+              profile.lunch_break_minutes
+            )
+          : todayLog?.hours_worked || 0;
       await onSaveLog({
         id: todayLog?.id,
         date: todayStr,
         time_in: todayLog?.time_in || null,
         time_out: todayLog?.time_out || null,
-        hours_worked: todayLog?.hours_worked || 0,
+        hours_worked: computedHours,
         tasks_selected: selectedTasks,
         custom_tasks: customTasks,
         ai_summary: polished.summary,
